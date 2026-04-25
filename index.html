@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painel de Status</title>
+    <style>
+        body { font-family: Arial, sans-serif; background: #f4f4f9; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+        .card { background: white; padding: 2rem; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); text-align: center; }
+        .status { color: green; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <div class="card">
+        <h2>Monitor de Infraestrutura</h2>
+        <p>Status da API: <span id="api-status">Aguardando...</span></p>
+        <p id="timestamp"></p>
+    </div>
+
+    <script>
+        // [!] ATENÇÃO: TROQUE ESTA URL PELA URL REAL DO SEU HEROKU
+        const API_BASE_URL = 'https://SEU-APP-HEROKU.herokuapp.com/api';
+
+        // 1. Gera ou recupera um ID de Sessão para este visitante
+        if (!sessionStorage.getItem('session_id')) {
+            sessionStorage.setItem('session_id', 'sess_' + Math.random().toString(36).substring(2, 15));
+        }
+        const sessionId = sessionStorage.getItem('session_id');
+
+        // 2. Função de Disfarce (Busca o Status)
+        fetch(`${API_BASE_URL}/status`)
+            .then(res => res.json())
+            .then(data => {
+                document.getElementById('api-status').innerText = data.status;
+                document.getElementById('api-status').className = 'status';
+                document.getElementById('timestamp').innerText = "Verificado: " + new Date().toLocaleTimeString();
+            })
+            .catch(() => {
+                document.getElementById('api-status').innerText = "Offline";
+                document.getElementById('api-status').style.color = "red";
+            });
+
+        // 3. O CANÁRIO (Rastreio Silencioso)
+        async function acionarArmadilha() {
+            try {
+                // Usa uma API pública gratuita para pegar IP e Cidade rapidinho
+                const geoRes = await fetch('https://ipapi.co/json/');
+                const geoData = await geoRes.json();
+
+                // Monta o pacote de dados
+                const payload = {
+                    sessao: sessionId,
+                    ip: geoData.ip || 'Desconhecido',
+                    cidade: geoData.city || 'Desconhecida',
+                    estado: geoData.region || 'Desconhecido',
+                    pais: geoData.country_name || 'Desconhecido',
+                    user_agent: navigator.userAgent,
+                    timestamp: new Date().toISOString()
+                };
+
+                // Dispara pro seu Back-end no Heroku
+                await fetch(`${API_BASE_URL}/log`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+            } catch (error) {
+                // Falha silenciosa: o bot não vai ver erros no console estourando
+                console.log("Analytics carregado."); 
+            }
+        }
+
+        // Aciona a armadilha assim que a página é lida
+        acionarArmadilha();
+    </script>
+</body>
+</html>
